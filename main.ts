@@ -14,17 +14,37 @@
 // Run it the way the grader does:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? "/bot";
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 
+// The gate reads POST.json's url as an X post address:
+// https://x.com/<handle>/status/<id> (or the same on twitter.com), the id
+// digits only. Validate that shape here, before handing the file over, so a
+// placeholder or malformed address fails loudly at run time instead of
+// scoring the entry 0 as an invalid post file.
+const POST_URL_SHAPE =
+  /^https:\/\/(www\.|mobile\.)?(x\.com|twitter\.com)\/[^/]+\/status\/\d+([?#].*)?$/;
+
+function readPostUrl(botDir: string): string {
+  const raw = readFileSync(join(botDir, "POST.json"), "utf8");
+  const post = JSON.parse(raw) as { url?: unknown };
+  if (typeof post.url !== "string" || !POST_URL_SHAPE.test(post.url)) {
+    throw new Error(
+      "POST.json does not name an X post address (https://x.com/<handle>/status/<id>)",
+    );
+  }
+  return post.url;
+}
+
 mkdirSync(OUTPUT_DIR, { recursive: true });
 
 try {
+  readPostUrl(BOT_DIR);
   copyFileSync(join(BOT_DIR, "POST.json"), join(OUTPUT_DIR, "POST.json"));
 } catch (err) {
-  console.error(`POST.json could not be copied from ${BOT_DIR}: ${(err as Error).message}`);
+  console.error(`POST.json could not be handed over from ${BOT_DIR}: ${(err as Error).message}`);
   process.exit(1);
 }
